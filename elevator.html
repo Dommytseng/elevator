@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>電梯模擬 Final Project B</title>
+<style>
+ :root{color-scheme:dark;--row:46px;--shaft:74px;--label:42px}
+ *{box-sizing:border-box}
+ body{margin:0;background:radial-gradient(circle at top,#1b2d4d,#0b1424 70%) fixed;color:#e6ecf5;font:14px system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+ main{max-width:1180px;margin:0 auto;padding:18px 12px 40px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+ header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+ h1{font-size:22px;margin:0;margin-right:auto}
+ .card{background:#0e192cdd;border:1px solid #2b3f5e;border-radius:14px;padding:12px}
+ #head{margin-bottom:8px;font-variant-numeric:tabular-nums}
+ #building{position:relative;border:2px solid #3a557e;border-radius:8px;overflow:hidden;background:#0a1322}
+ .floor{display:grid;grid-template-columns:var(--label) 2fr 3fr repeat(3,var(--shaft));height:var(--row);border-bottom:1px solid #243654;align-items:center}
+ .floor:last-child{border-bottom:0}
+ .name{color:#54d6ff;font-weight:700;background:none;border:0;border-radius:0;height:100%;padding:0}
+ .ppl{display:flex;gap:2px;overflow:hidden;align-items:center;padding:0 4px;min-width:0;height:100%}
+ .queue{justify-content:flex-end}
+ .p{flex:none;width:21px;height:27px;border-radius:10px 10px 5px 5px;display:grid;place-items:center;font-weight:700;font-size:12px;color:#10203a;background:#cfd9ea}
+ .w0{background:#ffd84d}.w1{background:#ff9f43}.w2{background:#ff5c5c;animation:shake .5s infinite}
+ @keyframes shake{50%{transform:translateX(2px)}}
+ .more{flex:none;color:#9fb0c9;font-size:12px}
+ .shaft{height:100%;border:0;border-left:1px dashed #2b3f5e;background:#0d182b;border-radius:0;padding:0}
+ .shaft.target{background:#3d3410}
+ .car{position:absolute;width:calc(var(--shaft) - 8px);height:calc(var(--row) - 6px);border:2px solid #8aa3c8;border-radius:6px;overflow:hidden;background:#ffe9a8;color:#10203a;transition:top .28s linear;cursor:pointer;padding:0}
+ .car i{position:absolute;top:0;bottom:0;width:50%;background:#36507a;transition:transform .25s}
+ .car i:first-child{left:0;border-right:1px solid #8aa3c8}.car i:nth-child(2){right:0}
+ .car.open i:first-child{transform:translateX(-85%)}.car.open i:nth-child(2){transform:translateX(85%)}
+ .car b{position:relative;display:block;font-size:17px;line-height:1.1;text-shadow:0 0 4px #fff,0 0 4px #fff}
+ .car small{position:relative;font-size:10px;background:#fffc;border-radius:4px;padding:0 3px}
+ .car.sel{border-color:#54d6ff;box-shadow:0 0 12px #54d6ff}
+ .car.manual{border-color:#ff7ad9}
+ .car.broken{border-color:#ff5c5c;background:#ff5c5c}.car.broken i{background:#7a2b36}
+ .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+ .stats div{background:#16253f;border-radius:8px;padding:6px 2px;color:#9fb0c9;font-size:12px}
+ .stats b{display:block;font-size:19px;color:#fff}
+ #usage{margin-top:8px}
+ aside{display:flex;flex-direction:column;gap:12px}
+ h2{font-size:14px;margin:0 0 8px;color:#54d6ff}
+ button,select{background:#1d3150;color:#e6ecf5;border:1px solid #3a557e;border-radius:8px;padding:7px 10px;font:inherit;cursor:pointer}
+ button:hover{filter:brightness(1.25)}button:disabled{opacity:.4;cursor:default}
+ .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+ .hint{color:#9fb0c9;font-size:12px;margin:6px 0 0;line-height:1.6}
+ #log{margin:0;padding:0;list-style:none;font-size:12px;line-height:1.8;color:#b9c7dd;height:130px;overflow:hidden}
+ #banner{grid-column:1/-1;display:none;background:#3b2355;border-color:#ff7ad9;font-size:15px}
+ @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:520px){:root{--shaft:48px;--label:30px}.p{width:15px;height:22px;font-size:10px}.car b{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+ <header><h1>🏢 電梯模擬</h1>
+  <button id="challenge">🎮 開始挑戰</button>
+  <button data-k=" " id="pause">暫停</button>
+  <button data-k="[">減速</button><button data-k="]">加速</button><span id="speed"></span>
+ </header>
+ <div class="card" id="banner"></div>
+ <section class="card">
+  <div id="head"></div>
+  <div id="building"></div>
+  <div class="stats" id="stats"></div>
+  <div id="usage"></div>
+ </section>
+ <aside>
+  <div class="card"><h2>叫電梯（扮演乘客）</h2>
+   <div class="row">從 <select id="from" aria-label="出發樓層"></select> 到 <select id="to" aria-label="目的樓層"></select><button id="call">加入</button></div>
+   <p class="hint">也可以點左邊的樓層名稱設定出發樓層。鍵盤 1–9、A、B、C 直接加人。</p></div>
+  <div class="card"><h2>當電梯司機</h2>
+   <div id="cab">點任一台電梯來選取。</div>
+   <div class="row"><button id="drive" disabled>手動駕駛</button><button id="up" disabled>▲</button><button id="down" disabled>▼</button></div>
+   <p class="hint">手動時，點該電梯井的樓層（或按 ↑↓）指定目的地，到站才會開門。</p></div>
+  <div class="card"><h2>突發事件</h2>
+   <div class="row"><button id="rushUp">🌅 上班人潮</button><button id="rushDown">🌇 下班人潮</button><button data-k="-">移除一人 (-)</button><button data-k="r">全回 1F (R)</button><button id="breakBtn">🔧 電梯故障</button></div></div>
+  <div class="card"><h2>大樓動態</h2><ul id="log"></ul></div>
+ </aside>
+</main>
+<script>
+"use strict";
+// ===== 常數 (與 C++ 版相同) =====
+const FLOORS=12, ELEVATORS=3, CAPACITY=10, MOVE_TICKS=2, MAX_PEOPLE=150;
+const STAY_MIN=20, STAY_MAX=100, HOME_RATE=80, SECOND_TOP=10;
+const NAMES="123456789ABC";
+const randInt=(lo,hi)=>lo+Math.floor(Math.random()*(hi-lo+1));
+
+// ===== 大樓與中控 =====
+let people=[], assigned=Array(FLOORS).fill(-1), tick=0, totalWait=0, totalPeople=0;
+const elev=Array.from({length:ELEVATORS},()=>({floor:0,dir:0,moveTimer:0,doorTimer:0,usage:0,manual:false,target:0,repair:0}));
+
+const riders=e=>people.filter(p=>p.state==="ride"&&p.elevator===e);
+const load=e=>riders(e).length;
+function nextDestination(cur){
+  if(randInt(1,100)<=HOME_RATE) return 0;
+  let d; do{ d=randInt(1,SECOND_TOP); }while(d===cur); return d;
+}
+function addPersonAt(f,to){
+  if(people.length>=MAX_PEOPLE) return;
+  const dest = to!==undefined ? to : f===0 ? randInt(1,FLOORS-1) : nextDestination(f);
+  people.push({state:"wait",floor:f,dest,elevator:-1,stayLeft:0,waited:0});
+  totalPeople++;
+}
+function killOne(){ if(people.length) people.splice(randInt(0,people.length-1),1); }
+function resetElevators(){
+  for(const el of elev){ el.floor=0; el.target=0; el.dir=el.moveTimer=el.doorTimer=0; }
+  for(const p of people) if(p.state==="ride") p.floor=0;
+  assigned.fill(-1);
+}
+function pickForLobby(){
+  let best=-1, bestReady=false;
+  for(let e=0;e<ELEVATORS;e++){
+    if(elev[e].manual||elev[e].repair||load(e)>=CAPACITY) continue;
+    const ready=elev[e].dir===0||elev[e].floor===0;
+    if(best<0||(ready&&!bestReady)||(ready===bestReady&&elev[e].usage<elev[best].usage)){ best=e; bestReady=ready; }
+  }
+  return best;
+}
+function pickNearest(f){
+  let best=-1;
+  for(let e=0;e<ELEVATORS;e++){
+    if(elev[e].manual||elev[e].repair||load(e)>=CAPACITY) continue;
+    if(best<0){ best=e; continue; }
+    const d=Math.abs(elev[e].floor-f), bd=Math.abs(elev[best].floor-f);
+    if(d<bd||(d===bd&&elev[e].usage<elev[best].usage)) best=e;
+  }
+  return best;
+}
+function dispatch(){
+  for(let f=0;f<FLOORS;f++){
+    if(!people.some(p=>p.state==="wait"&&p.floor===f)){ assigned[f]=-1; continue; }
+    const cur=assigned[f];
+    if(cur>=0&&!elev[cur].manual&&!elev[cur].repair&&load(cur)<CAPACITY) continue;
+    assigned[f]= f===0 ? pickForLobby() : pickNearest(f);
+  }
+}
+function serve(e){
+  const f=elev[e].floor; let moved=0;
+  for(let i=0;i<people.length;){
+    const p=people[i];
+    if(p.state==="ride"&&p.elevator===e&&p.dest===f){
+      moved++;
+      onArrive(p,e);
+      if(f===0){ people.splice(i,1); continue; }
+      p.state="stay"; p.floor=f; p.stayLeft=randInt(STAY_MIN,STAY_MAX);
+    }
+    i++;
+  }
+  if(!(elev[e].manual||assigned[f]===e||(f!==0&&moved>0))) return moved;
+  let n=load(e);
+  for(const p of people){
+    if(n>=CAPACITY) break;
+    if(p.state==="wait"&&p.floor===f){ p.state="ride"; p.elevator=e; p.waited=0; n++; moved++; }
+  }
+  if(!elev[e].manual) assigned[f]=-1;
+  return moved;
+}
+function hasStopToward(e,dir){
+  for(let f=elev[e].floor+dir; f>=0&&f<FLOORS; f+=dir)
+    if(assigned[f]===e||riders(e).some(p=>p.dest===f)) return true;
+  return false;
+}
+function updateElevator(e){
+  const el=elev[e];
+  if(el.repair){ if(--el.repair===0) log(`${e+1} 號電梯修好了`); return; }
+  if(el.doorTimer>0){ el.doorTimer--; return; }
+  if(el.moveTimer===0&&(!el.manual||el.floor===el.target)){
+    const moved=serve(e);
+    if(moved>0){ el.doorTimer=Math.max(2,Math.floor((moved*7+9)/10))-1; return; }
+  }
+  let dir=0;
+  if(el.manual) dir=Math.sign(el.target-el.floor);
+  else if(el.dir!==0&&hasStopToward(e,el.dir)) dir=el.dir;
+  else if(hasStopToward(e,1)) dir=1;
+  else if(hasStopToward(e,-1)) dir=-1;
+  if(dir!==el.dir) el.moveTimer=0;
+  el.dir=dir;
+  if(!dir) return;
+  if(++el.moveTimer>=MOVE_TICKS){
+    el.moveTimer=0; el.floor+=dir;
+    const r=riders(e);
+    for(const p of r) p.floor=el.floor;
+    el.usage+=r.length+3;
+  }
+}
+function step(){
+  tick++;
+  for(const p of people)
+    if(p.state==="stay"&&--p.stayLeft<=0){ p.dest=nextDestination(p.floor); p.state="wait"; }
+  for(let i=randInt(0,2);i>0;i--) addPersonAt(0);
+  maybeBreak();
+  dispatch();
+  for(let e=0;e<ELEVATORS;e++) updateElevator(e);
+  for(const p of people) if(p.state==="wait"){ totalWait++; p.waited++; }
+}
+
+// ===== 畫面與互動 =====
+const REPAIR_MIN=30, REPAIR_MAX=60;
+let nextBreak=randInt(60,120);
+function breakElevator(e){
+  const el=elev[e], f=el.floor, inside=riders(e);
+  el.repair=randInt(REPAIR_MIN,REPAIR_MAX); el.dir=el.moveTimer=el.doorTimer=0; el.target=f;
+  for(const p of inside){                    // 車上的人在目前樓層下車
+    if(p.dest!==f){ p.state="wait"; p.floor=f; p.waited=0; continue; }
+    onArrive(p,e);
+    if(f===0) people.splice(people.indexOf(p),1);
+    else { p.state="stay"; p.floor=f; p.stayLeft=randInt(STAY_MIN,STAY_MAX); }
+  }
+  for(let i=0;i<FLOORS;i++) if(assigned[i]===e) assigned[i]=-1;
+  log(`🔧 ${e+1} 號電梯故障，在 ${fname(f)} 維修${inside.length?`，${inside.length} 人下車`:""}`);
+}
+function breakRandom(){
+  if(elev.some(el=>el.repair)) return;          // 一次最多壞一台
+  breakElevator(randInt(game?1:0,ELEVATORS-1)); // 挑戰時不會壞玩家的 1 號
+}
+function maybeBreak(){
+  if(elev.some(el=>el.repair)) return;
+  if(--nextBreak<=0){ breakRandom(); nextBreak=randInt(80,160); }
+}
+const $=id=>document.getElementById(id);
+const CHALLENGE_TICKS=150;
+let paused=false, delay=300, selected=-1, delivered=0, game=null, best=0, logs=[];
+const fname=f=>NAMES[f]+"F";
+function log(t){ logs.unshift(`[${tick}] ${t}`); logs.length=Math.min(logs.length,6); }
+function onArrive(p,e){ delivered++; if(game&&e===0&&elev[0].manual) game.score++; }
+
+const rows=[], cars=[];
+for(let f=FLOORS-1;f>=0;f--){
+  const d=document.createElement("div"); d.className="floor";
+  d.innerHTML=`<button class="name" data-from="${f}">${fname(f)}</button><div class="ppl"></div><div class="ppl queue"></div>`+
+    [0,1,2].map(e=>`<button class="shaft" data-e="${e}" data-f="${f}" aria-label="${e+1}號電梯 ${fname(f)}"></button>`).join("");
+  $("building").appendChild(d); rows[f]=d;
+}
+for(let e=0;e<ELEVATORS;e++){
+  const c=document.createElement("button"); c.className="car"; c.dataset.car=e;
+  c.innerHTML="<i></i><i></i><b></b><small></small>"; $("building").appendChild(c); cars.push(c);
+}
+for(let f=0;f<FLOORS;f++) for(const id of ["from","to"]) $(id).add(new Option(fname(f),f));
+$("to").value=11;
+
+function figures(list,el,fromRight){
+  const room=Math.max(1,Math.floor((el.clientWidth-34)/(innerWidth<=520?17:23)));
+  const shown=list.slice(0,room).map(x=>`<span class="p ${x.cls}" title="${x.tip}">${x.t}</span>`);
+  if(fromRight) shown.reverse();
+  const more=list.length>room?`<span class="more">+${list.length-room}</span>`:"";
+  el.innerHTML=fromRight?more+shown.join(""):shown.join("")+more;
+}
+function draw(){
+  for(let f=0;f<FLOORS;f++){
+    const [stay,queue]=rows[f].querySelectorAll(".ppl");
+    figures(people.filter(p=>p.floor===f&&p.state==="stay").map(p=>({t:NAMES[f],cls:"",tip:`停留中，剩 ${p.stayLeft}`})),stay,false);
+    figures(people.filter(p=>p.floor===f&&p.state==="wait").map(p=>({t:NAMES[p.dest],cls:p.waited>60?"w2":p.waited>25?"w1":"w0",tip:`往 ${fname(p.dest)}，已等 ${p.waited}`})),queue,true);
+    rows[f].querySelectorAll(".shaft").forEach((s,e)=>s.classList.toggle("target",elev[e].manual&&elev[e].target===f));
+  }
+  const h=rows[0].offsetHeight;
+  elev.forEach((el,e)=>{
+    const c=cars[e], s=rows[0].querySelectorAll(".shaft")[e];
+    const pos=el.floor+(el.moveTimer?el.dir*0.5:0);
+    c.style.left=s.offsetLeft+4+"px"; c.style.top=(FLOORS-1-pos)*h+2+"px";
+    c.style.transitionDuration=Math.min(delay,300)+"ms";
+    c.classList.toggle("open",el.doorTimer>0); c.classList.toggle("sel",selected===e); c.classList.toggle("manual",el.manual); c.classList.toggle("broken",el.repair>0);
+    c.querySelector("b").textContent=el.repair?"🔧":(el.dir>0?"▲":el.dir<0?"▼":"")+load(e);
+    c.querySelector("small").textContent=el.repair?`剩${el.repair}`:el.usage;
+    c.setAttribute("aria-label",`${e+1}號電梯，${load(e)}人`);
+  });
+  $("head").textContent=`時間：${tick}　大樓人數：${people.length}/${MAX_PEOPLE}${paused?"　[暫停中]":""}`;
+  $("stats").innerHTML=[["已送達",delivered],["總等待時間",totalWait],["總人次",totalPeople],["平均等待",(totalPeople?totalWait/totalPeople:0).toFixed(2)]].map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("");
+  $("usage").textContent=`電梯使用量　1號：${elev[0].usage}　2號：${elev[1].usage}　3號：${elev[2].usage}`;
+  $("speed").textContent=`${delay} 毫秒／單位`;
+  $("pause").textContent=paused?"▶ 繼續":"⏸ 暫停";
+  const el=elev[selected];
+  if(el){
+    const want=riders(selected).map(p=>fname(p.dest));
+    $("cab").textContent=`${selected+1} 號電梯（${el.repair?`維修中，剩 ${el.repair}`:el.manual?"手動":"自動"}）在 ${fname(el.floor)}，車內要去：${want.join("、")||"沒有人"}`;
+  }
+  $("drive").disabled=!el||el.repair>0; $("up").disabled=$("down").disabled=!(el&&el.manual&&!el.repair);
+  $("challenge").textContent=game?"⏹ 結束挑戰":"🎮 開始挑戰";
+  $("drive").textContent=el&&el.manual?"改回自動":"手動駕駛";
+  $("log").innerHTML=logs.map(t=>`<li>${t}</li>`).join("");
+  if(game){ $("banner").textContent=`挑戰中：用 1 號電梯送人！剩餘 ${game.left}　你已送達 ${game.score} 人　最高紀錄 ${best}`; }
+}
+function setManual(e,on){
+  const el=elev[e]; el.manual=on; el.target=el.floor+(el.moveTimer?el.dir:0);
+  if(on) for(let f=0;f<FLOORS;f++) if(assigned[f]===e) assigned[f]=-1;
+  log(`${e+1} 號電梯切換為${on?"手動":"自動"}`);
+}
+function goTo(e,f){ elev[e].target=Math.max(0,Math.min(FLOORS-1,f)); }
+function startChallenge(){
+  people=[]; assigned.fill(-1); tick=totalWait=totalPeople=delivered=0; logs=[];
+  for(const el of elev) Object.assign(el,{floor:0,dir:0,moveTimer:0,doorTimer:0,usage:0,manual:false,target:0,repair:0});
+  nextBreak=randInt(40,80); selected=0; setManual(0,true); paused=false; delay=450;
+  game={left:CHALLENGE_TICKS,score:0}; $("banner").style.display="block";
+}
+function endChallenge(){
+  const s=game.score; best=Math.max(best,s); game=null;
+  $("banner").textContent=`時間到！你用 1 號電梯送達 ${s} 人（最高紀錄 ${best}）。再按一次「開始挑戰」重玩。`;
+  setManual(0,false); paused=true;
+}
+function act(k){
+  k=k.toLowerCase();
+  const f="123456789abc".indexOf(k), el=elev[selected];
+  if(k.length===1&&f>=0){ addPersonAt(f); log(`${fname(f)} 有人叫電梯`); }
+  else if((k==="arrowup"||k==="arrowdown")&&el&&el.manual) goTo(selected,el.target+(k==="arrowup"?1:-1));
+  else if(k==="-"){ killOne(); log("一個人消失了"); }
+  else if(k==="r"){ resetElevators(); log("電梯全部回到 1F"); }
+  else if(k===" ") paused=!paused;
+  else if(k==="[") delay=Math.min(1000,delay+50);
+  else if(k==="]") delay=Math.max(50,delay-50);
+  else return false;
+  draw(); return true;
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button"); if(!b) return;
+  const d=b.dataset;
+  if(d.k!==undefined) act(d.k);
+  else if(d.car!==undefined) selected=+d.car;
+  else if(d.from!==undefined) $("from").value=d.from;
+  else if(d.e!==undefined){ if(elev[+d.e].manual){ selected=+d.e; goTo(+d.e,+d.f); } }
+  else if(b.id==="call"){
+    const a=+$("from").value, z=+$("to").value;
+    if(a===z) log("出發和目的樓層相同");
+    else if(people.length>=MAX_PEOPLE) log("大樓滿了");
+    else { addPersonAt(a,z); log(`乘客：${fname(a)} → ${fname(z)}`); }
+  }
+  else if(b.id==="drive") setManual(selected,!elev[selected].manual);
+  else if(b.id==="up") act("ArrowUp");
+  else if(b.id==="down") act("ArrowDown");
+  else if(b.id==="rushUp"){ for(let i=0;i<12;i++) addPersonAt(0); log("上班人潮湧入 1F！"); }
+  else if(b.id==="rushDown"){ for(const p of people) if(p.state==="stay"){ p.dest=0; p.state="wait"; } log("下班了，大家要回 1F"); }
+  else if(b.id==="challenge"){
+    if(game){ game=null; $("banner").style.display="none"; elev.forEach((el,e)=>{ if(el.manual) setManual(e,false); }); delay=300; log("結束挑戰，回到自動模式"); }
+    else startChallenge();
+  }
+  else if(b.id==="breakBtn") breakRandom();
+  draw(); b.blur();
+});
+document.addEventListener("keydown",ev=>{
+  if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.target.tagName==="SELECT") return;
+  if(act(ev.key)) ev.preventDefault();
+});
+addEventListener("resize",draw);
+function loop(){
+  if(!paused){ step(); if(game&&--game.left<=0) endChallenge(); draw(); }
+  setTimeout(loop,delay);
+}
+draw(); loop();
+</script>
+</body>
+</html>
